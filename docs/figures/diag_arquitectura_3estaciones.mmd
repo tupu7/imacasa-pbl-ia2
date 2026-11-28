@@ -1,0 +1,23 @@
+flowchart LR
+    subgraph LINEA["Piso de Producción IMACASA (Inferencia Edge Offline-First)"]
+        direction TB
+        E08["Estación PC08: Enderezado<br/>Cámara + Nodo Edge Docker<br/>Contrato /predict (Modo b)"]
+        E10["Estación PC10: Montaje<br/>Cámara + Nodo Edge Docker<br/>/predict + Metrología desface_cacha"]
+        E12["Estación PC12: Inyectado<br/>Cabina + Nodo Edge Docker<br/>/predict + Metrología 2D"]
+    end
+
+    subgraph CENTRAL["Servidor Central de Planta / Red Corporativa LAN"]
+        GW["Reverse Proxy + Cola de Sincronización<br/>(HTTPS / Zero-Downtime Routing)"]
+        DB[("PostgreSQL Unificado<br/>Tabla insp + mediciones<br/>ID Machete / Estación / Versión")]
+        OBJ[("MinIO / Almacenamiento S3 Local<br/>Imágenes + DVC Data Store")]
+        MLF["MLflow Tracking y Registry<br/>Modelos PC08 / PC10 / PC12"]
+        DASH["Dashboard QA Multiestación (/dashboard)<br/>KPIs, Tasa de Defecto, Auditoría"]
+    end
+
+    E08 -->|Sync asíncrono TLS| GW
+    E10 -->|Sync asíncrono TLS| GW
+    E12 -->|Sync asíncrono TLS| GW
+    GW --> DB
+    GW --> OBJ
+    DB --> DASH
+    MLF -->|Despliegue versionado<br/>Champion a Edge| LINEA

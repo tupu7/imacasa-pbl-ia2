@@ -1,0 +1,12 @@
+flowchart TB
+    PROD["Producción Edge (/predict)<br/>Registra conf, veredicto, latencia"] --> MON["Monitoreo Continuo<br/>(Tasa defecto, PSI, baja conf)"]
+    MON -->|Banda gris 0.50-0.78<br/>o muestreo 5%| HITL["Revisión Humana QA (Human-in-the-Loop)<br/>Confirma / Corrige etiqueta y BBox"]
+    MON -->|"Disparador:<br/>Calendario (30d) / N>=200 imgs / Drift"| PREP["Preparación Dataset en DVC<br/>Split ESTRICTO por ID de Machete Físico"]
+    HITL --> PREP
+    PREP --> TRAIN["Reentrenamiento + Registro MLflow<br/>(Modelo Challenger)"]
+    TRAIN --> GATE{"Compuerta Champion / Challenger<br/>Golden Test Set Fijo:<br/>Recall>=98% y FPR<=2%?"}
+    GATE -->|No supera umbral| REJ["Rechazar Challenger<br/>Mantener Champion actual"]
+    GATE -->|Supera umbral| BG["Despliegue Blue/Green + Canary 48h"]
+    BG --> CHECK{"Degradación en vivo<br/>o /health falla?"}
+    CHECK -->|Sí| RB["Rollback automático a alias Champion previo"]
+    CHECK -->|No| PROM["Promover a Champion oficial"]

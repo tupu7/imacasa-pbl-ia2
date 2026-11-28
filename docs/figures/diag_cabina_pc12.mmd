@@ -1,0 +1,19 @@
+flowchart TB
+    OP["Operador / QA PC12<br/>(Coloca pieza y retira según veredicto)"] -->|1. Coloca machete<br/>libre de manos| CUNA
+    subgraph CABINA["Cabina Opaca de Inspección PC12 (IP54)"]
+        direction TB
+        CAM["Cámara Cenital Global Shutter<br/>(Lente C-mount 12-16 mm, perpendicular)"]
+        LUZ1["Barra LED Difusa + Luz Rasante<br/>(Resalta rebaba, pollera y óxido)"]
+        M["Machete en Zona de Inspección"]
+        CUNA["Cuna / Tope Poka-Yoke + Patrón mm/px<br/>+ Panel Retroiluminado (Silueta 2D)"]
+        SENS["Sensor de Presencia / Pedal<br/>(Disparo sin oclusión)"]
+        LUZ1 -.-> M
+        CAM ---|Captura cenital| M
+        M --- CUNA
+        SENS -->|Trigger captura| CAM
+    end
+
+    CAM -->|2. Frame RGB USB3/GigE| EDGE["Nodo Edge PC12<br/>Docker: FastAPI POST /predict<br/>+ OpenCV Metrología /api/medir"]
+    EDGE -->|3. Veredicto JSON + BBoxes| MON["Monitor Táctil 15 pulg + Baliza LED<br/>VERDE: OK / ROJO: DEFECTO + Cajas"]
+    MON -->|4a. Pieza OK| PASA["Bandeja Conforme / Siguiente Proceso"]
+    MON -->|4b. Pieza DEFECTO| REJ["Gaveta Roja Retrabajo / Cuarentena QA"]

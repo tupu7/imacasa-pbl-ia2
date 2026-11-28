@@ -158,27 +158,7 @@ Se selecciona una **cabina opaca fija instalada al final de la celda PC12 (salid
 
 ### 3.2 Bosquejo de Estación PC12 (Diagrama Propio)
 
-```mermaid
-flowchart TB
-    OP["Operador / QA PC12<br/>(Coloca pieza y retira según veredicto)"] -->|1. Coloca machete<br/>libre de manos| CUNA
-    subgraph CABINA["Cabina Opaca de Inspección PC12 (IP54)"]
-        direction TB
-        CAM["Cámara Cenital Global Shutter<br/>(Lente C-mount 12-16 mm, perpendicular)"]
-        LUZ1["Barra LED Difusa + Luz Rasante<br/>(Resalta rebaba, pollera y óxido)"]
-        M["Machete en Zona de Inspección"]
-        CUNA["Cuna / Tope Poka-Yoke + Patrón mm/px<br/>+ Panel Retroiluminado (Silueta 2D)"]
-        SENS["Sensor de Presencia / Pedal<br/>(Disparo sin oclusión)"]
-        LUZ1 -.-> M
-        CAM ---|Captura cenital| M
-        M --- CUNA
-        SENS -->|Trigger captura| CAM
-    end
-
-    CAM -->|2. Frame RGB USB3/GigE| EDGE["Nodo Edge PC12<br/>Docker: FastAPI POST /predict<br/>+ OpenCV Metrología /api/medir"]
-    EDGE -->|3. Veredicto JSON + BBoxes| MON["Monitor Táctil 15&quot; + Baliza LED<br/>VERDE: OK | ROJO: DEFECTO + Cajas"]
-    MON -->|4a. Pieza OK| PASA["Bandeja Conforme / Siguiente Proceso"]
-    MON -->|4b. Pieza DEFECTO| REJ["Gaveta Roja Retrabajo / Cuarentena QA"]
-```
+![Figura 1 — Bosquejo de Estación PC12: Cabina opaca IP54, iluminación difusa, cámara cenital, nodo Edge Docker y flujo de veredicto hacia monitor y bandejas](figures/diag_cabina_pc12.png)
 
 ---
 
@@ -194,31 +174,7 @@ Aunque el alcance del demo se centra en **PC12 (Inyectado)**, el sistema fue dis
 
 Cada estación ejecuta su **propio Nodo Edge local con Docker** para garantizar baja latencia (`< 500 ms`) y continuidad operativa aun si se cae el Wi-Fi o la red corporativa (*offline-first*). Todos los nodos implementan exactamente el mismo contrato de API (`/health`, `/info`, `/predict`) y sincronizan sus registros (veredicto, confianza, latencia, versión de modelo y referencias de imagen comprimida) hacia un **Servidor Central de Planta (Backend + Base de Datos + MLOps)** donde el equipo de QA visualiza el tablero consolidado por estación, lote y defecto (`/dashboard`).
 
-```mermaid
-flowchart LR
-    subgraph LINEA["Piso de Producción IMACASA (Inferencia Edge Offline-First)"]
-        direction TB
-        E08["Estación PC08: Enderezado<br/>Cámara + Nodo Edge Docker<br/>Contrato /predict (Modo b)"]
-        E10["Estación PC10: Montaje<br/>Cámara + Nodo Edge Docker<br/>/predict + Metrología desface_cacha"]
-        E12["Estación PC12: Inyectado<br/>Cabina + Nodo Edge Docker<br/>/predict + Metrología 2D"]
-    end
-
-    subgraph CENTRAL["Servidor Central de Planta / Red Corporativa LAN"]
-        GW["Reverse Proxy + Cola de Sincronización<br/>(HTTPS / Zero-Downtime Routing)"]
-        DB[("PostgreSQL Unificado<br/>Tabla insp + mediciones<br/>ID Machete / Estación / Versión")]
-        OBJ[("MinIO / Almacenamiento S3 Local<br/>Imágenes + DVC Data Store")]
-        MLF["MLflow Tracking & Registry<br/>Modelos PC08 / PC10 / PC12"]
-        DASH["Dashboard QA Multiestación (/dashboard)<br/>KPIs, Tasa de Defecto, Auditoría"]
-    end
-
-    E08 -->|Sync asíncrono TLS| GW
-    E10 -->|Sync asíncrono TLS| GW
-    E12 -->|Sync asíncrono TLS| GW
-    GW --> DB
-    GW --> OBJ
-    DB --> DASH
-    MLF -->|Despliegue versionado<br/>Champion -> Edge| LINEA
-```
+![Figura 2 — Arquitectura integrada de las 3 estaciones: cada nodo Edge corre Docker offline-first y sincroniza al Servidor Central con MLflow, MinIO/DVC y Dashboard QA multiestación](figures/diag_arquitectura_3estaciones.png)
 
 ---
 
@@ -249,20 +205,7 @@ Para cumplir con trazabilidad industrial ante auditorías de calidad, cada vered
 
 ### 5.3 Política Obligatoria de Reentrenamiento
 
-```mermaid
-flowchart TB
-    PROD["Producción Edge (/predict)<br/>Registra conf, veredicto, latencia"] --> MON["Monitoreo Continuo<br/>(Tasa defecto, PSI, baja conf)"]
-    MON -->|Banda gris 0.50-0.78<br/>o muestreo 5%| HITL["Revisión Humana QA (Human-in-the-Loop)<br/>Confirma / Corrige etiqueta y BBox"]
-    MON -->|"Disparador:<br/>Calendario (30d) / N>=200 imgs / Drift"| PREP["Preparación Dataset en DVC<br/>Split ESTRICTO por ID de Machete Físico"]
-    HITL --> PREP
-    PREP --> TRAIN["Reentrenamiento + Registro MLflow<br/>(Modelo Challenger)"]
-    TRAIN --> GATE{"Compuerta Champion / Challenger<br/>Golden Test Set Fijo:<br/>Recall>=98% y FPR<=2%?"}
-    GATE -->|No supera umbral| REJ["Rechazar Challenger<br/>Mantener Champion actual"]
-    GATE -->|Supera umbral| BG["Despliegue Blue/Green + Canary 48h"]
-    BG --> CHECK{"Degradación en vivo<br/>o /health falla?"}
-    CHECK -->|Sí| RB["Rollback automático a alias Champion previo"]
-    CHECK -->|No| PROM["Promover a Champion oficial"]
-```
+![Figura 3 — Política de reentrenamiento MLOps: disparadores híbridos, Human-in-the-Loop, compuerta Champion/Challenger con Recall ≥ 98% y rollback automático en < 30 s](figures/diag_mlops_reentrenamiento.png)
 
 1. **Disparadores de reentrenamiento (híbrido):**
    - *Por volumen:* Acumulación de $N \ge 200$ imágenes nuevas verificadas y corregidas por QA desde la última versión.
