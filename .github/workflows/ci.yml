@@ -1,0 +1,55 @@
+name: CI/CD · IMACASA PC12 API
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  lint-and-test:
+    name: Linter (Ruff) & Contract Tests (Pytest)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r app/requirements.txt -r requirements-dev.txt
+
+      - name: Run Ruff linter
+        run: ruff check app tests
+
+      - name: Run Pytest API contract & app suite
+        run: pytest -v
+
+  docker-build-and-smoke:
+    name: Build Docker Image & Smoke Test
+    runs-on: ubuntu-latest
+    needs: lint-and-test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t imacasa-pc12-api:${{ github.sha }} .
+
+      - name: Smoke test container /health & /info
+        run: |
+          docker run -d --name api-smoke -p 8000:8000 \
+            -e API_USER=ciuser -e API_PASS=cipass -e TEAM="CI Check" \
+            imacasa-pc12-api:${{ github.sha }}
+          trap 'docker rm -f api-smoke || true' EXIT
+          sleep 3
+          curl -fsS http://127.0.0.1:8000/health | grep '"status":"ok"'
+          curl -fsS -u ciuser:cipass http://127.0.0.1:8000/info | grep '"modo":"b"'

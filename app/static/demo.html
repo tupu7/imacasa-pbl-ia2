@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>IMACASA PC12 · Inspector Visual IA (Modo b)</title>
+  <style>
+    :root {
+      --bg: #0f171a;
+      --panel: #172226;
+      --card: #1d2a2f;
+      --ink: #ecf2f0;
+      --mute: #95a7a3;
+      --line: #2d3e44;
+      --acc: #2bb394;
+      --ok: #38c172;
+      --bad: #f05252;
+      --warn: #eab308;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--line);
+      background: var(--card);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+    .dot.up { background: var(--ok); }
+    .dot.down { background: var(--bad); }
+    main { max-width: 1220px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; grid-template-columns: 1.35fr 1fr; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 20px;
+    }
+    h1 { font-size: 18px; margin: 0; }
+    h2 { font-size: 15px; margin: 0 0 14px; color: var(--ink); text-transform: uppercase; letter-spacing: 0.04em; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--mute); margin: 10px 0 4px; }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--ink);
+      font: inherit;
+    }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .dropzone {
+      margin-top: 14px;
+      border: 2px dashed var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      text-align: center;
+      background: var(--card);
+      cursor: pointer;
+      transition: border-color .15s;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--acc); }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 6px;
+      border: 0;
+      background: var(--acc);
+      color: #06211b;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn:disabled { opacity: .55; cursor: not-allowed; }
+    .btn.sec { background: var(--card); color: var(--ink); border: 1px solid var(--line); font-weight: 600; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .canvas-wrap {
+      margin-top: 16px;
+      background: #080c0d;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      min-height: 320px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      padding: 8px;
+    }
+    canvas { max-width: 100%; max-height: 520px; border-radius: 4px; display: none; }
+    .verdict-box {
+      padding: 16px;
+      border-radius: 8px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .verdict { font-size: 32px; font-weight: 800; letter-spacing: 0.02em; }
+    .verdict.OK { color: var(--ok); }
+    .verdict.DEFECTO { color: var(--bad); }
+    .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+    .metric {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .metric small { display: block; color: var(--mute); font-size: 11px; text-transform: uppercase; }
+    .metric strong { font-size: 16px; }
+    pre {
+      margin: 0;
+      padding: 12px;
+      background: #0a1012;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #c5e4dc;
+      max-height: 290px;
+    }
+    .err { color: var(--bad); font-size: 13px; margin-top: 10px; min-height: 1.2em; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div>
+        <h1>IMACASA · Estación PC12 (Inyectado)</h1>
+        <small style="color:var(--mute)">Inspección Visual IA · Alcance Modo (b): Detección + Bounding Boxes</small>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="pill" id="health-pill"><i class="dot" id="health-dot"></i><span id="health-txt">Verificando /health...</span></span>
+      <a class="btn sec" href="/dashboard">Dashboard Multiestación (PC08/PC10/PC12)</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Captura e Inspección (POST /predict)</h2>
+      <div class="row2">
+        <div>
+          <label for="apiUser">Usuario API (Basic Auth)</label>
+          <input id="apiUser" type="text" value="equipo12" autocomplete="username">
+        </div>
+        <div>
+          <label for="apiPass">Contraseña API (Basic Auth)</label>
+          <input id="apiPass" type="password" placeholder="Ingresa API_PASS" autocomplete="current-password">
+        </div>
+      </div>
+
+      <div class="dropzone" id="dropzone">
+        <input id="fileInput" type="file" accept="image/*" hidden>
+        <div id="fileLabel">Arrastra una fotografía de machete aquí o <strong>haz clic para seleccionarla</strong></div>
+      </div>
+
+      <div class="actions">
+        <button class="btn" id="predictBtn" disabled>Analizar pieza (/predict)</button>
+        <button class="btn sec" id="infoBtn" type="button">Consultar metadatos (/info)</button>
+      </div>
+      <div class="err" id="errorBox" role="alert"></div>
+
+      <div class="canvas-wrap">
+        <span id="placeholder" style="color:var(--mute);font-size:13px">Sin imagen cargada. Se dibujarán las cajas detectadas en rojo sobre la pieza.</span>
+        <canvas id="canvas"></canvas>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Resultado y Contrato JSON</h2>
+      <div class="verdict-box">
+        <div>
+          <small style="color:var(--mute);display:block">VEREDICTO</small>
+          <div class="verdict" id="verdictVal">—</div>
+        </div>
+        <div style="text-align:right">
+          <small style="color:var(--mute);display:block">MODO</small>
+          <span class="pill" id="modeVal">b</span>
+        </div>
+      </div>
+
+      <div class="metrics">
+        <div class="metric"><small>Confianza</small><strong id="confVal">—</strong></div>
+        <div class="metric"><small>Latencia</small><strong id="latVal">—</strong></div>
+        <div class="metric"><small>Resolución</small><strong id="sizeVal">—</strong></div>
+        <div class="metric"><small>Detecciones</small><strong id="detCountVal">—</strong></div>
+      </div>
+
+      <label for="jsonOut">Respuesta JSON exacta del servicio</label>
+      <pre id="jsonOut">{ "esperando": "Sube una imagen y ejecuta /predict" }</pre>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const canvas = $("canvas");
+    const ctx = canvas.getContext("2d");
+    let loadedImage = null;
+    let selectedFile = null;
+
+    function basicHeader() {
+      const u = $("apiUser").value.trim();
+      const p = $("apiPass").value;
+      return "Basic " + btoa(u + ":" + p);
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        if (res.ok && data.status === "ok") {
+          $("health-dot").className = "dot up";
+          $("health-txt").textContent = "API Online (/health OK)";
+          return;
+        }
+      } catch (_) {}
+      $("health-dot").className = "dot down";
+      $("health-txt").textContent = "API Sin conexión";
+    }
+
+    function drawPreview(detections = []) {
+      if (!loadedImage) return;
+      canvas.width = loadedImage.naturalWidth;
+      canvas.height = loadedImage.naturalHeight;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(loadedImage, 0, 0);
+
+      const lineW = Math.max(3, Math.round(Math.max(canvas.width, canvas.height) * 0.004));
+      const fontSize = Math.max(18, Math.round(Math.max(canvas.width, canvas.height) * 0.02));
+      ctx.font = `700 ${fontSize}px "Segoe UI", sans-serif`;
+
+      detections.forEach((det, idx) => {
+        const [x, y, w, h] = det.bbox;
+        ctx.strokeStyle = "#ff3b30";
+        ctx.lineWidth = lineW;
+        ctx.strokeRect(x, y, w, h);
+
+        const tag = `#${idx + 1} score=${det.score.toFixed(2)}`;
+        const pad = 6;
+        const tw = ctx.measureText(tag).width + pad * 2;
+        const th = fontSize + pad * 2;
+        const ty = Math.max(0, y - th);
+        ctx.fillStyle = "rgba(255, 59, 48, 0.92)";
+        ctx.fillRect(x, ty, tw, th);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(tag, x + pad, ty + fontSize);
+      });
+    }
+
+    function loadFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      $("fileLabel").innerHTML = `Archivo listo: <strong>${file.name}</strong> (${Math.round(file.size / 1024)} KB)`;
+      $("predictBtn").disabled = false;
+      $("errorBox").textContent = "";
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          loadedImage = img;
+          $("placeholder").style.display = "none";
+          canvas.style.display = "block";
+          drawPreview([]);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    $("dropzone").addEventListener("click", () => $("fileInput").click());
+    $("fileInput").addEventListener("change", (e) => loadFile(e.target.files[0]));
+    $("dropzone").addEventListener("dragover", (e) => { e.preventDefault(); $("dropzone").classList.add("drag"); });
+    $("dropzone").addEventListener("dragleave", () => $("dropzone").classList.remove("drag"));
+    $("dropzone").addEventListener("drop", (e) => {
+      e.preventDefault();
+      $("dropzone").classList.remove("drag");
+      loadFile(e.dataTransfer.files[0]);
+    });
+
+    $("infoBtn").addEventListener("click", async () => {
+      $("errorBox").textContent = "";
+      try {
+        const res = await fetch("/info", { headers: { Authorization: basicHeader() } });
+        const body = await res.json();
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${body.detail || "No autorizado"}`);
+        $("jsonOut").textContent = JSON.stringify(body, null, 2);
+      } catch (err) {
+        $("errorBox").textContent = err.message;
+      }
+    });
+
+    $("predictBtn").addEventListener("click", async () => {
+      if (!selectedFile) return;
+      $("errorBox").textContent = "";
+      $("predictBtn").disabled = true;
+      $("predictBtn").textContent = "Analizando...";
+      try {
+        const fd = new FormData();
+        fd.append("file", selectedFile);
+        const res = await fetch("/predict", {
+          method: "POST",
+          headers: { Authorization: basicHeader() },
+          body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${data.detail || "Error en /predict"}`);
+
+        $("verdictVal").textContent = data.verdict;
+        $("verdictVal").className = "verdict " + data.verdict;
+        $("modeVal").textContent = `modo ${data.mode}`;
+        $("confVal").textContent = `${(data.confidence * 100).toFixed(1)} %`;
+        $("latVal").textContent = `${data.inference_ms} ms`;
+        $("sizeVal").textContent = `${data.image_size[0]} × ${data.image_size[1]} px`;
+        $("detCountVal").textContent = `${data.detections.length} caja(s)`;
+        $("jsonOut").textContent = JSON.stringify(data, null, 2);
+
+        drawPreview(data.detections || []);
+      } catch (err) {
+        $("errorBox").textContent = err.message;
+      } finally {
+        $("predictBtn").disabled = false;
+        $("predictBtn").textContent = "Analizar pieza (/predict)";
+      }
+    });
+
+    checkHealth();
+  </script>
+</body>
+</html>

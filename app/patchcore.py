@@ -1,6 +1,8 @@
 """PatchCore compacto (Roth et al., CVPR 2022): WideResNet-50 (layer2+layer3),
 agregacion local 3x3, coreset greedy y vecino mas cercano. Entrena solo con piezas OK."""
-import torch, torch.nn.functional as F, torchvision
+import torch
+import torch.nn.functional as F
+import torchvision
 from torchvision import transforms as T
 from PIL import Image
 
@@ -17,7 +19,8 @@ class PatchCore:
     def _feat(self, img):
         m, x = self.m, self.tf(img.convert("RGB"))[None].to(self.dev)
         x = m.maxpool(m.relu(m.bn1(m.conv1(x))))
-        l2 = m.layer2(m.layer1(x)); l3 = m.layer3(l2)
+        l2 = m.layer2(m.layer1(x))
+        l3 = m.layer3(l2)
         l2, l3 = F.avg_pool2d(l2, 3, 1, 1), F.avg_pool2d(l3, 3, 1, 1)
         l3 = F.interpolate(l3, size=l2.shape[-2:], mode="bilinear", align_corners=False)
         f = torch.cat([l2, l3], 1)
@@ -28,7 +31,8 @@ class PatchCore:
         P = (X @ torch.randn(X.shape[1], 128) / 128 ** .5).to(self.dev)
         idx, d = [0], torch.cdist(P, P[:1]).squeeze(1)
         for _ in range(n - 1):
-            i = int(d.argmax()); idx.append(i)
+            i = int(d.argmax())
+            idx.append(i)
             d = torch.minimum(d, torch.cdist(P, P[i:i + 1]).squeeze(1))
         return X[idx]
 

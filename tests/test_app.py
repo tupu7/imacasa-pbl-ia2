@@ -50,7 +50,6 @@ def make_test_image(width=100, height=300, color=(200, 200, 200)) -> bytes:
 
 def make_machete_silhouette(width=600, height=200) -> bytes:
     """Genera una silueta tipo machete (objeto oscuro sobre fondo claro) para medición."""
-    import numpy as np
     img = Image.new("RGB", (width, height), (240, 240, 240))  # fondo claro
     pixels = img.load()
     # Dibujar un rectángulo oscuro que simule la silueta

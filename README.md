@@ -1,142 +1,104 @@
-# IMACASA · PC12 Inyectado — Sistema de Inspección Visual
+# IMACASA · PC12 Inyectado — Sistema de Inspección Visual IA (Entrega 2)
 
-Sistema de inspección de calidad asistido por visión por computadora e inteligencia artificial para la estación **PC12 (Inyectado)** en la línea de producción de machetes de IMACASA.
-
-Arquitectura desacoplada en dos servicios independientes:
-1. **Mock de infraestructura (`mock/`)**: Servicio minimalista que expone únicamente `GET /health` y `GET /info` bajo HTTP Basic Auth para la evaluación en vivo del Checkpoint 1 vía Cloudflare Tunnel.
-2. **Aplicación principal (`app/`)**: Dashboard web, autenticación de operadores, motor de inferencia de anomalías (PatchCore en modo demo/offline), módulo de metrología 2D con OpenCV e historial de inspecciones.
+Servicio de inspección visual automatizada para la estación **PC12 (Inyectado)** de IMACASA, evolucionado del prototipo de Checkpoint 1 a una API de inferencia real en Docker con alcance **Modo (b): Detección y localización con bounding boxes**.
 
 ---
 
-## 0. Requisitos del Sistema
+## 1. Alcance Declarado: Modo (b)
 
-- **Python 3.12 o 3.13** (para ejecución y pruebas locales en `.venv`).
-- **Windows 10/11 con WSL 2 habilitado**.
-- **Docker Desktop** (opcional para desarrollo local, requerido para contenedorización de producción).
-- **`cloudflared`** (para crear el túnel seguro hacia el mock en la evaluación en vivo).
+- **Modo `(b)` — Detección y localización**: devuelve el veredicto (`OK` o `DEFECTO`), confianza global y una lista de `detections` con cajas delimitadoras `[x, y, w, h]` en píxeles y `score` individual sobre anomalías en la unión hoja-mango (`mal_desbarbado` / rebaba, inclusiones en cuello y manchas de óxido en hoja).
+- **Motor de visión (`app/detector.py`)**: pipeline OpenCV + análisis morfológico adaptativo (segmentación LAB/HSV de mango inyectado y hoja metálica, transformada de distancia + apertura morfológica en cuello, detección de inclusiones y anomalías cromáticas de óxido).
 
 ---
 
-## 1. Configuración de Variables de Entorno
+## 2. Endpoints de la API
 
-Desde PowerShell, en el directorio del proyecto (`imacasa-pc12-v2\imacasa-pc12-v2`):
+| Endpoint | Autenticación | Descripción |
+| :--- | :--- | :--- |
+| `GET /health` | Ninguna | Healthcheck (`200 {"status": "ok"}`) |
+| `GET /info` | HTTP Basic Auth | Metadatos (`equipo`, `estacion`, `version`, `modo: "b"`, `modelo`, `timestamp`) |
+| `POST /predict` | HTTP Basic Auth | Recibe `file` (`multipart/form-data`) y devuelve JSON exacto Modo `(b)` |
+| `GET /` | Ninguna (pide Basic Auth en UI) | Interfaz web mínima para demostración con dibujo de bounding boxes en `<canvas>` |
+| `GET /dashboard` | Bearer Token (`APP_USERS`) | Dashboard multiestación (PC08 / PC10 / PC12), historial SQLite y metrología OpenCV |
+
+---
+
+## 3. Configuración y Ejecución
+
+### A. Variables de entorno
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-Edita `.env` y configura credenciales seguras. Si `APP_SECRET` o `APP_USERS` están ausentes o tienen valores de ejemplo, la aplicación se detiene inmediatamente por seguridad.
+Edita `.env` y define `TEAM`, `API_USER` y `API_PASS` (y opcionalmente `APP_SECRET` / `APP_USERS` para `/dashboard`).
 
----
-
-## 2. Ejecución Local con Entorno Virtual (Sin Docker)
-
-Permite ejecutar el proyecto y correr pruebas sin depender de la instalación previa de Docker:
+### B. Ejecución con Docker (Recomendado para evaluación y demo)
 
 ```powershell
-# 1. Crear entorno virtual
-python -m venv .venv
-
-# 2. Activar entorno virtual
-.\.venv\Scripts\Activate.ps1
-
-# 3. Instalar dependencias de producción y desarrollo
-pip install -r app/requirements.txt -r requirements-dev.txt
-
-# 4. Ejecutar la suite completa de pruebas automatizadas (48 pruebas)
-pytest -v
-
-# 5. Ejecutar el servicio Mock localmente (puerto 8000)
-python -m uvicorn mock.main:app --host 0.0.0.0 --port 8000
-
-# 6. O ejecutar la aplicación principal localmente (puerto 8080)
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8080
-```
-
----
-
-## 3. Pruebas Automatizadas
-
-La suite incluye 48 casos de prueba automatizados con `pytest` y `httpx`:
-- **Mock (`tests/test_mock.py`)**:
-  - `GET /health`: HTTP 200 sin credenciales (`{"status": "ok"}`).
-  - `GET /info`: HTTP 401 sin credenciales.
-  - `GET /info`: HTTP 401 con credenciales incorrectas.
-  - `GET /info`: HTTP 200 con credenciales correctas (valida estructura JSON: equipo, estación, versión, timestamp).
-  - `/docs` y `/openapi.json`: HTTP 404 (bloqueados explícitamente).
-- **App (`tests/test_app.py`)**:
-  - Login válido, usuario inexistente y clave incorrecta.
-  - Protección de endpoints con token Bearer firmado (rechazo de token falso o expirado).
-  - Validación de carga de imágenes (rechazo de archivos vacíos, formatos inválidos, ROIs inexistentes).
-  - Comportamiento determinista del modo DEMO cuando no hay modelos entrenados.
-  - Módulo de medición geométrica `/api/medir` con imágenes sintéticas.
-  - Filtros de historial por estación y defecto.
-
-Comando para ejecutar las pruebas:
-```powershell
-pytest -v
-```
-
----
-
-## 4. Despliegue con Docker Compose
-
-Una vez iniciado Docker Desktop:
-
-```powershell
-# Construir y levantar ambos servicios en segundo plano
+# Construir y levantar el servicio unificado en el puerto 8000
 docker compose up -d --build
 
-# Ver el estado de los contenedores
+# Verificar logs y estado
 docker compose ps
+docker compose logs -f api
+```
 
-# Ver registros en tiempo real
-docker compose logs -f mock
-docker compose logs -f app
+O directamente con `docker build` / `docker run`:
+
+```powershell
+docker build -t imacasa-pc12-api .
+docker run -d --name imacasa-api -p 8000:8000 `
+  -e TEAM="Equipo PC12" -e API_USER="equipo12" -e API_PASS="tu-clave-segura" `
+  imacasa-pc12-api
+```
+
+### C. Ejecución local (sin Docker)
+
+```powershell
+pip install -r app/requirements.txt -r requirements-dev.txt
+uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 ---
 
-## 5. Exposición Pública del Mock con Cloudflare Tunnel
+## 4. Exposición por Túnel Público y Pruebas con `curl`
 
-Durante la clase, solo se expone el servicio mock (puerto 8000):
+Con el contenedor corriendo en el puerto `8000`:
 
 ```powershell
 cloudflared tunnel --url http://localhost:8000
 ```
 
-Copia la URL `https://xxxx.trycloudflare.com` y manten la consola abierta.
+Pruebas del contrato usando las imágenes reales incluidas en `samples/`:
 
-Comprobación desde PowerShell:
 ```powershell
+# 1. Healthcheck público (200)
 curl.exe -i https://TU-URL.trycloudflare.com/health
+
+# 2. Info sin credenciales (401) y con credenciales (200)
 curl.exe -i https://TU-URL.trycloudflare.com/info
-curl.exe -i -u usuario:clave https://TU-URL.trycloudflare.com/info
+curl.exe -i -u equipo12:tu-clave-segura https://TU-URL.trycloudflare.com/info
+
+# 3. Inferencia Modo (b) con muestras reales del repositorio
+curl.exe -i -u equipo12:tu-clave-segura -F "file=@samples/machete_ok.jpg" https://TU-URL.trycloudflare.com/predict
+curl.exe -i -u equipo12:tu-clave-segura -F "file=@samples/machete_defecto.jpg" https://TU-URL.trycloudflare.com/predict
+curl.exe -i -u equipo12:tu-clave-segura -F "file=@samples/machete_fallo_color.jpg" https://TU-URL.trycloudflare.com/predict
 ```
 
 ---
 
-## 6. Módulo de Visión Artificial e Inferencia
+## 5. Pruebas Automatizadas, Linter y CI/CD
 
-### A. Metrología 2D con OpenCV (`medicion.py`)
-- Mide dimensiones físicas (largo de hoja, ancho máximo y desface de cacha).
-- Requiere calibración previa px $\to$ mm (`medicion.calibrar_tablero`) con patrón de ajedrez.
-- Supone vista cenital, retroiluminación difusa (fondo claro, pieza opaca) y cámara perpendicular.
-- No emite veredicto de tolerancia si las tolerancias no han sido proporcionadas por IMACASA.
+```powershell
+# Linter (Ruff)
+ruff check app tests
 
-### B. Detección de Anomalías con PatchCore (`patchcore.py`)
-- Modelo no supervisado basado en WideResNet-50 entrenado únicamente con piezas sanas (**OK**).
-- Se asigna un detector independiente por cada zona de interés (ROI):
-  1. `mal_inyectado`
-  2. `pollera_tapada`
-  3. `mal_desbarbado`
-  4. `oxido_hoja`
-- **Estado actual**: Implementación simplificada con coreset por proyección aleatoria. En ausencia de pesos entrenados y fotografías reales de planta, opera en **modo DEMO** explícito para fines académicos.
+# Suite completa de pruebas (contrato Entrega 2 + endpoints heredados)
+pytest -v
+```
 
----
-
-## 7. Limitaciones Técnicas y Criterios Industriales
-
-1. **Espesor**: No es medible mediante cámara cenital 2D de forma fiable; requiere micrómetro/calibrador pie de rey o perfilometría láser 3D.
-2. **Validación**: Los resultados con imágenes sintéticas validan la lógica del pipeline, pero no certifican precisión submilimétrica en planta.
-3. **Tolerancias**: Las tolerancias de largo, ancho y desface están pendientes de confirmación formal con el equipo de ingeniería de IMACASA.
+El workflow `.github/workflows/ci.yml` ejecuta automáticamente en cada `push` o `pull_request`:
+1. `ruff check app tests`
+2. `pytest -v` (incluyendo pruebas de contrato en `tests/test_api.py` sobre `samples/`)
+3. Construcción de la imagen Docker (`docker build`) y prueba de humo sobre `/health` e `/info`.

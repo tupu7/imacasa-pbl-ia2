@@ -4,4 +4,6 @@ venv/
 __pycache__/
 *.py[cod]
 app/data/
+data/
+data_jpg/
 .pytest_cache/
