@@ -182,7 +182,7 @@ Cada estación ejecuta su **propio Nodo Edge local con Docker** para garantizar 
 
 ### 5.1 CI/CD Implementado y Despliegue sin Tumbar el Servicio
 
-El repositorio ya incluye un pipeline real de Integración Continua en [`.github/workflows/ci.yml`](file:///c:/Users/eduno/OneDrive/Escritorio/imacasa-pbl-ia2/.github/workflows/ci.yml) que se dispara automáticamente en cada `push` y `pull_request` sobre `main`/`master`:
+El repositorio ya incluye un pipeline real de Integración Continua en [`.github/workflows/ci.yml`](https://github.com/tupu7/imacasa-pbl-ia2/blob/main/.github/workflows/ci.yml) que se dispara automáticamente en cada `push` y `pull_request` sobre `main`/`master`:
 
 1. **Linter estático (`ruff check app tests`):** Verifica estilo, imports no utilizados y sintaxis en Python 3.12.
 2. **Pruebas automatizadas (`pytest -v`):** Ejecuta 35 pruebas que validan el contrato estricto de `/health`, `/info`, `/predict` (incluyendo códigos `401` sin credenciales, `400` ante archivos corruptos/vacíos, formato exacto de `bbox` sin `label` en Modo `b` sobre `samples/`) y los endpoints de metrología e historial.
